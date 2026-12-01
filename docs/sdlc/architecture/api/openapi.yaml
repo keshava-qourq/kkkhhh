@@ -2,6 +2,446 @@
 openapi: 3.1.0
 info:
   title: kkkhhh
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /auth/login:
+    post:
+      summary: Sign in; verifies password against stored hash and returns an opaque
+        session token in the body. Generic error on failure
+      description: Sign in; verifies password against stored hash and returns an opaque
+        session token in the body. Generic error on failure.
+      operationId: post_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: '{token, member_id, is_librarian} or 401 generic error'
+  /auth/logout:
+    post:
+      summary: End the current session by revoking its token server-side.
+      description: End the current session by revoking its token server-side.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: (none)
+      responses:
+        '200':
+          description: '204'
+      security:
+      - bearerAuth: []
+  /auth/register:
+    post:
+      summary: Self-register a member with email and password; rejects duplicate or
+        invalid email and blank password; assigns member ro
+      description: Self-register a member with email and password; rejects duplicate
+        or invalid email and blank password; assigns member role only.
+      operationId: post_auth_register
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: '{member_id, email} or 400/409 validation error'
+  /books:
+    get:
+      summary: Search catalogue by title, author or ISBN with available-copies count;
+        clear no-results when empty.
+      description: Search catalogue by title, author or ISBN with available-copies
+        count; clear no-results when empty.
+      operationId: get_books
+      parameters: []
+      responses:
+        '200':
+          description: '{items:[{id,title,author,isbn,available,total}], total}'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Librarian adds a book; total_copies must be 1 or more; all copies start
+        available.
+      description: Librarian adds a book; total_copies must be 1 or more; all copies
+        start available.
+      operationId: post_books
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{title, author, isbn, total_copies}'
+      responses:
+        '200':
+          description: '{id,...} or 400/403'
+      security:
+      - bearerAuth: []
+  /books/{id}:
+    put:
+      summary: Librarian edits a book; rejects reducing total_copies below copies
+        currently on loan.
+      description: Librarian edits a book; rejects reducing total_copies below copies
+        currently on loan.
+      operationId: put_books_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{title, author, isbn, total_copies}'
+      responses:
+        '200':
+          description: '{id,...} or 400/403'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Librarian removes a book; refused while any copy is on loan.
+      description: Librarian removes a book; refused while any copy is on loan.
+      operationId: delete_books_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 409/403
+      security:
+      - bearerAuth: []
+  /fines/{id}/resolve:
+    post:
+      summary: Librarian marks a fine paid or waived, clearing the member's balance
+        and borrowing block.
+      description: Librarian marks a fine paid or waived, clearing the member's balance
+        and borrowing block.
+      operationId: post_fines_id_resolve
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{action: paid|waived}'
+      responses:
+        '200':
+          description: '{fine_id, status} or 403'
+      security:
+      - bearerAuth: []
+  /librarians/grant:
+    post:
+      summary: Librarian grants the librarian role to an existing user; never self-granted;
+        change recorded.
+      description: Librarian grants the librarian role to an existing user; never
+        self-granted; change recorded.
+      operationId: post_librarians_grant
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{member_id}'
+      responses:
+        '200':
+          description: '{member_id, is_librarian} or 403'
+      security:
+      - bearerAuth: []
+  /loans:
+    post:
+      summary: Member borrows an available book; enforces under-3 active loans, no
+        overdue, no outstanding fine; creates a 14-day loan.
+      description: Member borrows an available book; enforces under-3 active loans,
+        no overdue, no outstanding fine; creates a 14-day loan.
+      operationId: post_loans
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{book_id}'
+      responses:
+        '200':
+          description: '{loan_id, due_date} or 409 blocked message'
+      security:
+      - bearerAuth: []
+  /loans/{id}/return:
+    post:
+      summary: Member returns a loan; closes it, frees a copy, and records a 0.50
+        USD/day fine if late.
+      description: Member returns a loan; closes it, frees a copy, and records a 0.50
+        USD/day fine if late.
+      operationId: post_loans_id_return
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: (none)
+      responses:
+        '200':
+          description: '{loan_id, returned_on, fine_usd}'
+      security:
+      - bearerAuth: []
+  /me:
+    get:
+      summary: Return the signed-in user's profile and role.
+      description: Return the signed-in user's profile and role.
+      operationId: get_me
+      parameters: []
+      responses:
+        '200':
+          description: '{member_id, email, is_librarian}'
+      security:
+      - bearerAuth: []
+  /me/fines:
+    get:
+      summary: 'Member dashboard: outstanding fines in USD and total owed.'
+      description: 'Member dashboard: outstanding fines in USD and total owed.'
+      operationId: get_me_fines
+      parameters: []
+      responses:
+        '200':
+          description: '{items:[{fine_id, amount_usd}], total_usd}'
+      security:
+      - bearerAuth: []
+  /me/loans:
+    get:
+      summary: 'Member dashboard: active loans with due dates, overdue flags, and
+        empty-state when none.'
+      description: 'Member dashboard: active loans with due dates, overdue flags,
+        and empty-state when none.'
+      operationId: get_me_loans
+      parameters: []
+      responses:
+        '200':
+          description: '{items:[{loan_id, book_title, due_date, overdue}]}'
+      security:
+      - bearerAuth: []
+  /members/{id}/deactivate:
+    post:
+      summary: Librarian deactivates an account; revokes its sessions so existing
+        tokens stop working.
+      description: Librarian deactivates an account; revokes its sessions so existing
+        tokens stop working.
+      operationId: post_members_id_deactivate
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: (none)
+      responses:
+        '200':
+          description: 204 or 403
+      security:
+      - bearerAuth: []
+  /reports/overdue:
+    get:
+      summary: 'Librarian overdue report: each overdue loan with book, member and
+        days overdue; empty-state when none.'
+      description: 'Librarian overdue report: each overdue loan with book, member
+        and days overdue; empty-state when none.'
+      operationId: get_reports_overdue
+      parameters: []
+      responses:
+        '200':
+          description: '{items:[{book_title, member_email, days_overdue}]}'
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    members:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        password_hash:
+          type: string
+        is_librarian:
+          type: boolean
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - password_hash
+      - is_librarian
+      - is_active
+      - created_at
+    sessions:
+      type: object
+      properties:
+        token:
+          type: string
+        member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+      required:
+      - token
+      - member_id
+      - created_at
+      - expires_at
+    books:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        author:
+          type: string
+        isbn:
+          type: string
+        total_copies:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - title
+      - author
+      - isbn
+      - total_copies
+      - created_at
+    loans:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        book_id:
+          type: string
+          format: uuid
+        member_id:
+          type: string
+          format: uuid
+        borrowed_on:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        returned_on:
+          type: string
+          format: date
+        status:
+          type: string
+      required:
+      - id
+      - book_id
+      - member_id
+      - borrowed_on
+      - due_date
+      - status
+    fines:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        member_id:
+          type: string
+          format: uuid
+        loan_id:
+          type: string
+          format: uuid
+        amount_usd:
+          type: number
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - member_id
+      - loan_id
+      - amount_usd
+      - status
+      - created_at
+    notice_log:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        loan_id:
+          type: string
+          format: uuid
+        notice_type:
+          type: string
+        sent_for_day:
+          type: string
+          format: date
+        send_status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - loan_id
+      - notice_type
+      - sent_for_day
+      - send_status
+      - created_at
